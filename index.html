@@ -28,6 +28,11 @@ main{max-width:960px;margin:auto;padding:0 16px 40px;display:grid;gap:12px}
 .legend{max-width:960px;margin:0 auto 12px;padding:0 16px;font-size:.85rem;color:var(--mu)}
 .note{max-width:960px;margin:0 auto 24px;padding:12px 16px;font-size:.85rem;color:var(--mu);border-top:1px solid var(--bd)}
 .note a{color:var(--ac)}
+.sel{padding:9px 10px;border:1px solid var(--bd);border-radius:8px;background:var(--card);color:var(--tx);font-size:.95rem}
+.w{font-size:.82rem;color:var(--mu);margin-right:12px;white-space:nowrap}.w b{color:var(--tx)}
+.hr{display:flex;align-items:flex-end;gap:2px;height:44px;margin:10px 0 2px}.hr i{flex:1;background:var(--ac);opacity:.35;border-radius:2px 2px 0 0}.hr i.on{opacity:1}
+.hl{font-size:.75rem;color:var(--mu);display:flex;justify-content:space-between}
+.lv{font-size:.8rem;font-weight:600;margin-left:auto}
 .empty{text-align:center;color:var(--mu);padding:30px}
 </style>
 </head>
@@ -41,13 +46,14 @@ main{max-width:960px;margin:auto;padding:0 16px 40px;display:grid;gap:12px}
 <label class="chip"><input type="checkbox" data-f="P"> TSA PreCheck</label>
 <label class="chip"><input type="checkbox" data-f="T"> PreCheck Touchless ID</label>
 <label class="chip"><input type="checkbox" data-f="C"> CLEAR</label>
+<select class="sel" id="day"></select><select class="sel" id="hr"></select>
 </div>
 <div class="legend">
 <span class="tag P">PreCheck</span><span class="tag T">Touchless ID</span><span class="tag C">CLEAR</span><span class="tag S">Standard</span>
 </div>
 <main id="list"></main>
 <div class="note">
-Lane availability and hours change often and can vary by airline, time of day and day of week. This is a general guide, so confirm on the airport's website, your airline app, or the <a href="https://www.tsa.gov/mytsa" target="_blank" rel="noopener">MyTSA app</a> before you go.
+Wait times are rough typical estimates based on airport size, time of day and day of week, not measured or live data, and real waits can differ a lot during weather, holidays and irregular operations. For current waits use the airport website or the MyTSA app. Lane availability and hours change often and can vary by airline, time of day and day of week. This is a general guide, so confirm on the airport's website, your airline app, or the <a href="https://www.tsa.gov/mytsa" target="_blank" rel="noopener">MyTSA app</a> before you go.
 Touchless ID is limited to participating airlines, and you must opt in with your airline. Details: <a href="https://www.tsa.gov/precheck/touchless-id" target="_blank" rel="noopener">tsa.gov/precheck/touchless-id</a>.
 </div>
 <script>
@@ -80,17 +86,29 @@ const A=[
 ["DCA","Reagan National","Washington, DC",[["Terminal 1 Checkpoint","PS","Check hours"],["Terminal 2 Main Checkpoint","PTCS","Gates 10 to 35"]]],
 ["SAN","San Diego Intl","San Diego, CA",[["Terminal 1","PS","Southwest"],["Terminal 2 East","PCS","Check lane signage"],["Terminal 2 West","PCS","Check lane signage"]]]
 ];
+// Rough typical standard-lane wait (min) at a normal midday on an average day. Estimates, not measured data.
+const B={ATL:20,LAX:25,ORD:22,DFW:18,DEN:22,JFK:25,SFO:20,SEA:25,LAS:18,MCO:22,EWR:25,CLT:15,PHX:15,MIA:25,IAH:18,BOS:20,MSP:15,FLL:20,DTW:15,PHL:18,LGA:20,BWI:15,SLC:12,DCA:18,SAN:18};
+const H=[.2,.2,.2,.3,.7,1.2,1.4,1.3,1.1,.9,.8,.8,.9,.9,.8,.8,.9,.9,.8,.6,.5,.4,.3,.2];
+const D=[1.15,1.1,.85,.85,1,1.15,.9],DN=["Sunday","Monday","Tuesday","Wednesday","Thursday","Friday","Saturday"];
+const M={S:1,P:.25,T:.2,C:.3};
+const now=new Date();
+const dsel=document.getElementById("day"),hsel=document.getElementById("hr");
+dsel.innerHTML=DN.map((d,i)=>`<option value="${i}"${i==now.getDay()?" selected":""}>${d}</option>`).join("");
+hsel.innerHTML=H.map((_,h)=>`<option value="${h}"${h==now.getHours()?" selected":""}>${(h%12||12)+(h<12?" AM":" PM")}</option>`).join("");
+const est=(code,k,h,d)=>Math.max(1,Math.round(B[code]*H[h]*D[d]*M[k]));
+const fmt=m=>m<5?"&lt;5 min":"~"+(Math.round(m/5)*5)+" min";
+const lvl=m=>m<10?["Light","var(--p)"]:m<25?["Moderate","var(--t)"]:["Busy","#d03a3a"];
 const q=document.getElementById("q"),list=document.getElementById("list"),fs=[...document.querySelectorAll("[data-f]")];
 function render(){
- const t=q.value.trim().toLowerCase(),need=fs.filter(x=>x.checked).map(x=>x.dataset.f);
+ const h=+hsel.value,d=+dsel.value,t=q.value.trim().toLowerCase(),need=fs.filter(x=>x.checked).map(x=>x.dataset.f);
  const out=A.map(a=>{
   if(t&&!(a[0]+" "+a[1]+" "+a[2]).toLowerCase().includes(t))return null;
   const cps=a[3].filter(c=>need.every(n=>c[1].includes(n)));
   return cps.length?[a,cps]:null;
  }).filter(Boolean);
- list.innerHTML=out.length?out.map(([a,cps],i)=>`<details class="ap"${(t||need.length)&&i<6?" open":""}><summary><span class="code">${a[0]}</span><span><span class="nm">${a[1]}</span><br><span class="ct">${a[2]} · ${cps.length} checkpoint${cps.length>1?"s":""}</span></span></summary><div class="cps">${cps.map(c=>`<div class="cp"><div class="cn">${c[0]}</div><div class="nt">${c[2]}</div>${[...c[1]].map(k=>`<span class="tag ${k}">${L[k]}</span>`).join("")}</div>`).join("")}</div></details>`).join(""):`<div class="empty">No airports match.</div>`;
+ list.innerHTML=out.length?out.map(([a,cps],i)=>`<details class="ap"${(t||need.length)&&i<6?" open":""}><summary><span class="code">${a[0]}</span><span><span class="nm">${a[1]}</span><br><span class="ct">${a[2]} · ${cps.length} checkpoint${cps.length>1?"s":""}</span></span><span class="lv" style="color:${lvl(est(a[0],"S",h,d))[1]}">${lvl(est(a[0],"S",h,d))[0]} · standard ${fmt(est(a[0],"S",h,d))}</span></summary><div class="cps">${cps.map(c=>`<div class="cp"><div class="cn">${c[0]}</div><div class="nt">${c[2]}</div>${[...c[1]].map(k=>`<span class="tag ${k}">${L[k]}</span><span class="w"><b>${fmt(est(a[0],k,h,d))}</b></span>`).join("")}</div>`).join("")}<div class="hr">${H.map((f,i)=>`<i class="${i==h?"on":""}" style="height:${Math.round(f/1.4*100)}%" title="${(i%12||12)+(i<12?"AM":"PM")}: ${fmt(est(a[0],"S",i,d))}"></i>`).join("")}</div><div class="hl"><span>12 AM</span><span>Typical standard-lane wait by hour, ${DN[d]}s</span><span>11 PM</span></div></div></details>`).join(""):`<div class="empty">No airports match.</div>`;
 }
-q.oninput=render;fs.forEach(x=>x.onchange=render);render();
+q.oninput=render;dsel.onchange=hsel.onchange=render;fs.forEach(x=>x.onchange=render);render();
 </script>
 </body>
 </html>
