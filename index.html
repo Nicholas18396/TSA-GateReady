@@ -1,0 +1,96 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>US Airport Security Line Finder</title>
+<style>
+:root{--bg:#f6f7f9;--card:#fff;--tx:#1b1f24;--mu:#5b6570;--bd:#dde1e6;--ac:#1f5fbf;--p:#1a7f4b;--c:#8a4fd0;--t:#d27a00;--s:#6b7280}
+@media(prefers-color-scheme:dark){:root{--bg:#121417;--card:#1b1f24;--tx:#eceff2;--mu:#9aa4af;--bd:#2c333b;--ac:#6ea3ff;--p:#4cc58a;--c:#b58cf0;--t:#f0a53a;--s:#9aa4af}}
+*{box-sizing:border-box}body{margin:0;font:16px/1.45 system-ui,sans-serif;background:var(--bg);color:var(--tx)}
+header{padding:24px 16px 8px;max-width:960px;margin:auto}h1{margin:0 0 4px;font-size:1.6rem}
+.sub{color:var(--mu);margin:0}
+.bar{max-width:960px;margin:12px auto;padding:0 16px;display:flex;flex-wrap:wrap;gap:10px;align-items:center}
+input[type=search]{flex:1;min-width:200px;padding:10px 12px;border:1px solid var(--bd);border-radius:8px;background:var(--card);color:var(--tx);font-size:1rem}
+.chip{display:inline-flex;align-items:center;gap:6px;padding:6px 10px;border:1px solid var(--bd);border-radius:20px;background:var(--card);cursor:pointer;font-size:.9rem;user-select:none}
+.chip input{margin:0}
+main{max-width:960px;margin:auto;padding:0 16px 40px;display:grid;gap:12px}
+.ap{background:var(--card);border:1px solid var(--bd);border-radius:12px;overflow:hidden}
+.ap summary{padding:14px 16px;cursor:pointer;display:flex;gap:12px;align-items:baseline;list-style:none}
+.ap summary::-webkit-details-marker{display:none}
+.code{font-weight:700;font-size:1.2rem;color:var(--ac);min-width:44px}
+.nm{font-weight:600}.ct{color:var(--mu);font-size:.9rem}
+.cps{border-top:1px solid var(--bd);padding:4px 16px 12px}
+.cp{padding:10px 0;border-bottom:1px solid var(--bd)}.cp:last-child{border:0}
+.cn{font-weight:600}.nt{color:var(--mu);font-size:.88rem;margin:2px 0 6px}
+.tag{display:inline-block;padding:2px 9px;border-radius:12px;font-size:.78rem;font-weight:600;margin-right:6px;border:1px solid currentColor}
+.P{color:var(--p)}.C{color:var(--c)}.T{color:var(--t)}.S{color:var(--s)}
+.legend{max-width:960px;margin:0 auto 12px;padding:0 16px;font-size:.85rem;color:var(--mu)}
+.note{max-width:960px;margin:0 auto 24px;padding:12px 16px;font-size:.85rem;color:var(--mu);border-top:1px solid var(--bd)}
+.note a{color:var(--ac)}
+.empty{text-align:center;color:var(--mu);padding:30px}
+</style>
+</head>
+<body>
+<header>
+<h1>US Airport Security Line Finder</h1>
+<p class="sub">See which security checkpoints and lanes are available for departures.</p>
+</header>
+<div class="bar">
+<input type="search" id="q" placeholder="Search airport, code or city (e.g. ATL, Denver)">
+<label class="chip"><input type="checkbox" data-f="P"> TSA PreCheck</label>
+<label class="chip"><input type="checkbox" data-f="T"> PreCheck Touchless ID</label>
+<label class="chip"><input type="checkbox" data-f="C"> CLEAR</label>
+</div>
+<div class="legend">
+<span class="tag P">PreCheck</span><span class="tag T">Touchless ID</span><span class="tag C">CLEAR</span><span class="tag S">Standard</span>
+</div>
+<main id="list"></main>
+<div class="note">
+Lane availability and hours change often and can vary by airline, time of day and day of week. This is a general guide, so confirm on the airport's website, your airline app, or the <a href="https://www.tsa.gov/mytsa" target="_blank" rel="noopener">MyTSA app</a> before you go.
+Touchless ID is limited to participating airlines, and you must opt in with your airline. Details: <a href="https://www.tsa.gov/precheck/touchless-id" target="_blank" rel="noopener">tsa.gov/precheck/touchless-id</a>.
+</div>
+<script>
+const L={P:"TSA PreCheck",T:"PreCheck Touchless ID",C:"CLEAR",S:"Standard"};
+// [checkpoint, lanes, note]
+const A=[
+["ATL","Hartsfield-Jackson Atlanta","Atlanta, GA",[["Domestic Terminal North","PTCS","Main checkpoint for ticketing north side"],["Domestic Terminal South","PTCS","Main checkpoint for ticketing south side"],["International Terminal (F)","PCS","Maynard H. Jackson Jr. International Terminal"]]],
+["LAX","Los Angeles Intl","Los Angeles, CA",[["Terminals 1","PS","Southwest"],["Terminals 2 and 3","PTCS","Delta Touchless ID at select lanes"],["Terminals 4 and 5","PCS","American and partners"],["Terminals 6, 7 and 8","PCS","Alaska, United"],["Tom Bradley Intl (TBIT)","PCS","International departures"]]],
+["ORD","Chicago O'Hare","Chicago, IL",[["Terminal 1","PCS","United"],["Terminal 2","PS","United, Air Canada"],["Terminal 3","PCS","American, Alaska"],["Terminal 5","PCS","International"]]],
+["DFW","Dallas/Fort Worth","Dallas, TX",[["Terminal A","PCS","American"],["Terminal B","PS","American"],["Terminal C","PCS","American"],["Terminal D","PCS","American, international"],["Terminal E","PS","American"]]],
+["DEN","Denver Intl","Denver, CO",[["Bridge Security (North)","PTCS","Level 6 Jeppesen Terminal"],["Bridge Security (South)","PTCS","Level 6 Jeppesen Terminal"],["East Security","PS","Level 5"],["West Security","PS","Level 5, check hours"]]],
+["JFK","John F. Kennedy","New York, NY",[["Terminal 1","PCS","International airlines"],["Terminal 4","PTCS","Delta and partners"],["Terminal 5","PCS","JetBlue"],["Terminal 8","PS","American, Alaska"]]],
+["SFO","San Francisco Intl","San Francisco, CA",[["Terminal 1","PCS","Boarding Area B"],["Terminal 2","PCS","Boarding Area D"],["Terminal 3","PCS","United"],["International Terminal","PS","Boarding Areas A and G"]]],
+["SEA","Seattle-Tacoma","Seattle, WA",[["Checkpoint 1","S","Baggage claim level"],["Checkpoint 2","PS","Main terminal"],["Checkpoint 3","PCS","Main terminal, also Spot Saver"],["Checkpoint 4","PCS","Main terminal"],["Checkpoint 5","PS","South end"]]],
+["LAS","Harry Reid Intl","Las Vegas, NV",[["Terminal 1","PTCS","Most domestic airlines"],["Terminal 3","PCS","International and select airlines"]]],
+["MCO","Orlando Intl","Orlando, FL",[["Main Terminal Side A","PTCS","Gates 1 to 29"],["Main Terminal Side B","PTCS","Gates 70 to 129"]]],
+["EWR","Newark Liberty","Newark, NJ",[["Terminal A","PCS","Newer terminal"],["Terminal B","PS","International"],["Terminal C","PCS","United"]]],
+["CLT","Charlotte Douglas","Charlotte, NC",[["Main Checkpoint","PCS","Lobby level"],["Concourse E Checkpoint","PS","Check hours"]]],
+["PHX","Phoenix Sky Harbor","Phoenix, AZ",[["Terminal 3","PTCS","Check lane signage"],["Terminal 4","PCS","Largest terminal, multiple checkpoints"]]],
+["MIA","Miami Intl","Miami, FL",[["North Terminal","PCS","Concourses D and E"],["Central Terminal","PCS","Concourses F and G"],["South Terminal","PS","Concourses H and J"]]],
+["IAH","Houston George Bush","Houston, TX",[["Terminal A","PCS","United"],["Terminal B","PCS","United"],["Terminal C","PCS","United"],["Terminal D","PS","International"],["Terminal E","PS","United"]]],
+["BOS","Boston Logan","Boston, MA",[["Terminal A","PS","Delta"],["Terminal B","PCS","American, United"],["Terminal C","PCS","JetBlue"],["Terminal E","PS","International"]]],
+["MSP","Minneapolis-St. Paul","Minneapolis, MN",[["Terminal 1 Main Checkpoint","PTCS","Lindbergh Terminal"],["Terminal 2","PS","Humphrey Terminal, limited airlines"]]],
+["FLL","Fort Lauderdale-Hollywood","Fort Lauderdale, FL",[["Terminal 1","PS","Southwest etc."],["Terminal 2","PS","Delta etc."],["Terminal 3","PCS","JetBlue etc."],["Terminal 4","PS","Spirit etc."]]],
+["DTW","Detroit Metro","Detroit, MI",[["McNamara Terminal","PTCS","Delta"],["North Terminal","PS","Other airlines"]]],
+["PHL","Philadelphia Intl","Philadelphia, PA",[["Terminal A West","PS","International"],["Terminal A East","PS","American"],["Terminal B","PS","American"],["Terminal C","PS","American"],["Terminal D/E","PCS","American and others"]]],
+["LGA","LaGuardia","New York, NY",[["Terminal B","PCS","Multiple airlines"],["Terminal C","PTCS","Delta"],["Terminal D","PS","Delta (concourse)"]]],
+["BWI","Baltimore/Washington","Baltimore, MD",[["Concourse A/B","PS","Southwest"],["Concourse C","PS","Check lane signage"],["Concourse D/E","PCS","Check lane signage"]]],
+["SLC","Salt Lake City Intl","Salt Lake City, UT",[["North Checkpoint","PTCS","Concourse access"],["South Checkpoint","PTCS","Concourse access"]]],
+["DCA","Reagan National","Washington, DC",[["Terminal 1 Checkpoint","PS","Check hours"],["Terminal 2 Main Checkpoint","PTCS","Gates 10 to 35"]]],
+["SAN","San Diego Intl","San Diego, CA",[["Terminal 1","PS","Southwest"],["Terminal 2 East","PCS","Check lane signage"],["Terminal 2 West","PCS","Check lane signage"]]]
+];
+const q=document.getElementById("q"),list=document.getElementById("list"),fs=[...document.querySelectorAll("[data-f]")];
+function render(){
+ const t=q.value.trim().toLowerCase(),need=fs.filter(x=>x.checked).map(x=>x.dataset.f);
+ const out=A.map(a=>{
+  if(t&&!(a[0]+" "+a[1]+" "+a[2]).toLowerCase().includes(t))return null;
+  const cps=a[3].filter(c=>need.every(n=>c[1].includes(n)));
+  return cps.length?[a,cps]:null;
+ }).filter(Boolean);
+ list.innerHTML=out.length?out.map(([a,cps],i)=>`<details class="ap"${(t||need.length)&&i<6?" open":""}><summary><span class="code">${a[0]}</span><span><span class="nm">${a[1]}</span><br><span class="ct">${a[2]} · ${cps.length} checkpoint${cps.length>1?"s":""}</span></span></summary><div class="cps">${cps.map(c=>`<div class="cp"><div class="cn">${c[0]}</div><div class="nt">${c[2]}</div>${[...c[1]].map(k=>`<span class="tag ${k}">${L[k]}</span>`).join("")}</div>`).join("")}</div></details>`).join(""):`<div class="empty">No airports match.</div>`;
+}
+q.oninput=render;fs.forEach(x=>x.onchange=render);render();
+</script>
+</body>
+</html>
